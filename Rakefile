@@ -82,17 +82,34 @@ def parse gems
     end
   end
 
-  tree.each do |gem, deps|
-    file "gems/#{gem}-1.0.0.gem" => ["Rakefile"] do |t|
-      mkdir_p File.dirname(t.name)
-      gem_data = make_gem(gem, "1.0.0", deps.map { |n| [n, "1.0.0" ] })
-      File.binwrite(t.name, gem_data)
-    end
-  end
-
-  tree.keys.map { "gems/#{_1}-1.0.0.gem" }
+  tree
 end
 
-task gems: parse("a -> b; b -> c; d; e; f")
+TREE = parse("a -> b; b -> c; d; e; f")
+
+file "gems/" do |t|
+  mkdir_p t.name
+end
+
+rule ".gem" => ["Rakefile", "gems/"] do |t|
+  name, version = File.basename(t.name, ".gem").split("-")
+  gem_data = make_gem(name, version, TREE[name].map { |n| [n, "1.0.0" ] })
+  puts "Building #{t.name}"
+  File.binwrite(t.name, gem_data)
+end
+
+gemfiles = TREE.keys.map { "gems/#{_1}-1.0.0.gem" }
+
+task gems: gemfiles
+task info: :gems do
+  require_relative "lib/compact_index_builder"
+  mkdir_p "data"
+  cib = CompactIndexBuilder.new("gems", "data")
+  cib.build
+end
+
+file "data/versions" => ["Rakefile", :gems] do
+end
 
 CLOBBER.include("gems")
+CLOBBER.include("data")

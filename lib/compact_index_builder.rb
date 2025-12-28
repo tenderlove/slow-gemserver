@@ -73,6 +73,7 @@ class CompactIndexBuilder
       # Version with optional platform
       version_str = version_info[:version]
       version_str += "-#{version_info[:platform]}" unless version_info[:platform] == 'ruby'
+      version_str += " "
       line_parts << version_str
 
       # Dependencies (optional, before pipe)
@@ -103,7 +104,7 @@ class CompactIndexBuilder
       lines << line
     end
 
-    lines.join("\n")
+    lines.join("\n") + "\n"
   end
 
   def format_dependencies(dependencies)

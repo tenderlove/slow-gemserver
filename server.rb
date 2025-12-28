@@ -17,14 +17,7 @@ puts "=" * 60
 puts "Ruby Gem Server Initialization"
 puts "=" * 60
 
-# Step 1: Build compact index from gem files
-puts "\n[1/2] Building compact index from gem files..."
-builder = CompactIndexBuilder.new(GEMS_DIR, DATA_DIR)
-builder.build
-puts "✓ Index files generated in #{DATA_DIR}"
-
-# Step 2: Start WEBrick server
-puts "\n[2/2] Starting WEBrick server..."
+puts "Starting WEBrick server..."
 server = GemServer.new(
   gems_dir: GEMS_DIR,
   data_dir: DATA_DIR,
