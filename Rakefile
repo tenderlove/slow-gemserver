@@ -108,8 +108,7 @@ task info: :gems do
   cib.build
 end
 
-file "data/versions" => ["Rakefile", :gems] do
-end
+task :default => :info
 
 CLOBBER.include("gems")
 CLOBBER.include("data")
