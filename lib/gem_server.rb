@@ -2,10 +2,12 @@ require 'webrick'
 require 'digest'
 
 class GemServer
-  def initialize(gems_dir:, data_dir:, port: 9292)
+  def initialize(gems_dir:, data_dir:, port: 9292, chunk_size: 4096, download_time: 0.0)
     @gems_dir = gems_dir
     @data_dir = data_dir
     @port = port
+    @chunk_size = chunk_size
+    @download_time = download_time
     @server = nil
   end
 
@@ -31,6 +33,12 @@ class GemServer
     puts "  GET /info/{gem_name}"
     puts "  GET /gems/{filename}"
     puts ""
+    if @download_time > 0
+      puts "Slow streaming enabled:"
+      puts "  Chunk size: #{@chunk_size} bytes"
+      puts "  Fixed download time: #{@download_time} seconds per gem"
+      puts ""
+    end
 
     @server.start
   end
@@ -75,11 +83,42 @@ class GemServer
       gem_file = File.join(@gems_dir, filename)
 
       if File.exist?(gem_file) && filename.end_with?('.gem')
-        res.body = File.read(gem_file, mode: 'rb')
+        file_size = File.size(gem_file)
+
         res['Content-Type'] = 'application/octet-stream'
         res['Content-Disposition'] = "attachment; filename=\"#{filename}\""
+        res['Content-Length'] = file_size.to_s
         res['ETag'] = calculate_etag(gem_file)
         res.status = 200
+
+        # Stream the file in chunks with optional delay
+        if @download_time > 0
+          # Calculate delay per chunk to achieve target download time
+          chunk_size = @chunk_size
+          num_chunks = (file_size.to_f / chunk_size).ceil
+          # We sleep before each chunk except the first, giving us (num_chunks - 1) sleeps
+          # For a single chunk file, no delay is needed
+          chunk_delay = num_chunks > 1 ? (@download_time / (num_chunks - 1).to_f) : 0
+
+          res.body = proc { |output|
+            File.open(gem_file, 'rb') do |file|
+              chunk_index = 0
+              while chunk = file.read(chunk_size)
+                # Sleep before writing each chunk (except the first)
+                if chunk_index > 0
+                  sleep(chunk_delay)
+                end
+
+                output.write(chunk)
+                output.flush if output.respond_to?(:flush)
+                chunk_index += 1
+              end
+            end
+          }
+        else
+          # Fast path: read entire file at once
+          res.body = File.read(gem_file, mode: 'rb')
+        end
       else
         res.status = 404
         res.body = "Gem file not found: #{filename}"
