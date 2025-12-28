@@ -110,5 +110,25 @@ end
 
 task :default => :info
 
+task server: :info do
+  require_relative 'lib/gem_server'
+
+  # Configuration
+  GEMS_DIR = File.join(__dir__, 'gems')
+  DATA_DIR = File.join(__dir__, 'data')
+  PORT = ENV['PORT'] || 9292
+  DOWNLOAD_TIME = (ENV['DOWNLOAD_TIME'] || 3.0).to_f
+
+  puts "Starting WEBrick server..."
+  server = GemServer.new(
+    gems_dir: GEMS_DIR,
+    data_dir: DATA_DIR,
+    port: PORT,
+    download_time: DOWNLOAD_TIME
+  )
+
+  server.start
+end
+
 CLOBBER.include("gems")
 CLOBBER.include("data")
