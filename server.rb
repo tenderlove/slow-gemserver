@@ -8,7 +8,6 @@ require_relative 'lib/gem_server'
 GEMS_DIR = File.join(__dir__, 'gems')
 DATA_DIR = File.join(__dir__, 'data')
 PORT = ENV['PORT'] || 9292
-CHUNK_SIZE = (ENV['CHUNK_SIZE'] || 4096).to_i
 DOWNLOAD_TIME = (ENV['DOWNLOAD_TIME'] || 0.0).to_f
 
 # Ensure directories exist
@@ -30,7 +29,6 @@ server = GemServer.new(
   gems_dir: GEMS_DIR,
   data_dir: DATA_DIR,
   port: PORT,
-  chunk_size: CHUNK_SIZE,
   download_time: DOWNLOAD_TIME
 )
 

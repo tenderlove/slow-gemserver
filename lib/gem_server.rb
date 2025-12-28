@@ -2,11 +2,10 @@ require 'webrick'
 require 'digest'
 
 class GemServer
-  def initialize(gems_dir:, data_dir:, port: 9292, chunk_size: 4096, download_time: 0.0)
+  def initialize(gems_dir:, data_dir:, port: 9292, download_time: 0.0)
     @gems_dir = gems_dir
     @data_dir = data_dir
     @port = port
-    @chunk_size = chunk_size
     @download_time = download_time
     @server = nil
   end
@@ -35,7 +34,6 @@ class GemServer
     puts ""
     if @download_time > 0
       puts "Slow streaming enabled:"
-      puts "  Chunk size: #{@chunk_size} bytes"
       puts "  Fixed download time: #{@download_time} seconds per gem"
       puts ""
     end
@@ -93,24 +91,20 @@ class GemServer
 
         # Stream the file in chunks with optional delay
         if @download_time > 0
-          # Calculate delay per chunk to achieve target download time
-          chunk_size = @chunk_size
-          num_chunks = (file_size.to_f / chunk_size).ceil
-          # We sleep before each chunk except the first, giving us (num_chunks - 1) sleeps
-          # For a single chunk file, no delay is needed
-          chunk_delay = num_chunks > 1 ? (@download_time / (num_chunks - 1).to_f) : 0
+          # Calculate delay per byte to achieve target download time
+          seconds_per_byte = @download_time / file_size.to_f
 
           res.body = proc { |output|
             File.open(gem_file, 'rb') do |file|
               chunk_index = 0
-              while chunk = file.read(chunk_size)
+              while byte = file.getbyte
                 # Sleep before writing each chunk (except the first)
                 if chunk_index > 0
-                  sleep(chunk_delay)
+                  sleep(seconds_per_byte)
                 end
 
-                output.write(chunk)
-                output.flush if output.respond_to?(:flush)
+                output.sync = true
+                output.putc(byte)
                 chunk_index += 1
               end
             end
