@@ -1,0 +1,98 @@
+require "stringio"
+require "zlib"
+require "psych"
+require "strscan"
+require "rubygems/specification"
+require "rubygems/package"
+require "rake/clean"
+
+def make_gem name, version, deps
+  spec = Gem::Specification.new
+  spec.name = name
+  spec.version = version
+  spec.summary = "a gem"
+  spec.authors = ["an-author"]
+  deps.each do |name, version|
+    spec.add_dependency name, version
+  end
+  checksums = {
+    "SHA256" => {},
+    "SHA512" => {},
+  }
+  tar = StringIO.new(''.b)
+
+  Gem::Package::TarWriter.new(tar) do |gem_tar|
+    sha256 = OpenSSL::Digest.new "SHA256"
+    sha512 = OpenSSL::Digest.new "SHA512"
+
+    gem_tar.add_file "metadata.gz", 0o444 do |io|
+      yaml = spec.to_yaml
+      Gem::Package::DigestIO.wrap(io, [["SHA256", sha256], ["SHA512", sha512]]) do |dio|
+        gz_io = Zlib::GzipWriter.new dio, Zlib::BEST_COMPRESSION
+        gz_io.write yaml
+        gz_io.close
+      end
+      checksums["SHA256"]["metadata.gz"] = sha256.hexdigest
+      checksums["SHA512"]["metadata.gz"] = sha512.hexdigest
+    end
+
+    sha256 = OpenSSL::Digest.new "SHA256"
+    sha512 = OpenSSL::Digest.new "SHA512"
+
+    gem_tar.add_file "data.tar.gz", 0o444 do |io|
+      Gem::Package::DigestIO.wrap(io, [["SHA256", sha256], ["SHA512", sha512]]) do |dio|
+        gz_io = Zlib::GzipWriter.new dio, Zlib::BEST_COMPRESSION
+        Gem::Package::TarWriter.new gz_io do |data_tar|
+          data = "module #{name.upcase}; end"
+          data_tar.add_file_simple "lib/#{name}.rb", 0o444, data.bytesize do |file_io|
+            file_io.write data
+          end
+        end
+        gz_io.close
+      end
+      checksums["SHA256"]["data.tar.gz"] = sha256.hexdigest
+      checksums["SHA512"]["data.tar.gz"] = sha512.hexdigest
+    end
+
+    sha256 = OpenSSL::Digest.new "SHA256"
+    sha512 = OpenSSL::Digest.new "SHA512"
+
+    gem_tar.add_file "checksums.yaml.gz", 0o444 do |io|
+      Gem::Package::DigestIO.wrap(io, [["SHA256", sha256], ["SHA512", sha512]]) do |dio|
+        gz_io = Zlib::GzipWriter.new dio, Zlib::BEST_COMPRESSION
+        gz_io.write Psych.dump(checksums)
+        gz_io.close
+      end
+      checksums["SHA256"]["checksms.yaml.gz"] = sha256.hexdigest
+      checksums["SHA512"]["checksms.yaml.gz"] = sha512.hexdigest
+    end
+  end
+
+  tar.string
+end
+
+def parse gems
+  tree = {}
+  gems.split(";").each do |decl|
+    src, dep = decl.strip.split("->").map(&:strip)
+    tree[src] ||= []
+    if dep
+      tree[dep] ||= []
+      tree[src] << dep
+    end
+  end
+
+  tree.each do |gem, deps|
+    file "gems/#{gem}-1.0.0.gem" => ["Rakefile"] do |t|
+      mkdir_p File.dirname(t.name)
+      gem_data = make_gem(gem, "1.0.0", deps.map { |n| [n, "1.0.0" ] })
+      File.binwrite(t.name, gem_data)
+    end
+  end
+
+  tree.keys.map { "gems/#{_1}-1.0.0.gem" }
+end
+
+task gems: parse("a -> b; b -> c; d; e; f")
+
+CLOBBER.include("gems")
